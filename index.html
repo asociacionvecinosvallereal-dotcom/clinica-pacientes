@@ -368,7 +368,7 @@ select.fld:focus,input.fld:focus,textarea.fld:focus{outline:none;border-color:va
   <div class="main">
     <header class="topbar" id="topbar"></header>
     <div class="content" id="content"></div>
-    <div class="ver">Clínica · Control de Pacientes — v2.0</div>
+    <div class="ver">Clínica · Control de Pacientes — v2.1</div>
   </div>
 </div>
 <div class="overlay" id="overlay"></div>
@@ -376,7 +376,7 @@ select.fld:focus,input.fld:focus,textarea.fld:focus{outline:none;border-color:va
 <div class="toast" id="toast"></div>
 <script>
 /* ============================================================
-   CLÍNICA · CONTROL DE PACIENTES — v2.0
+   CLÍNICA · CONTROL DE PACIENTES — v2.1
    App de una sola página, sin dependencias, datos locales.
    ============================================================ */
 
@@ -439,8 +439,8 @@ let SB=null, ONLINE=false, LAST={};
 function initSB(){
   try{ if(window.supabase && window.supabase.createClient){ SB=window.supabase.createClient(SB_URL,SB_KEY); } }catch(e){ SB=null; }
 }
-function cfgToRow(c){return {id:'main',nombre:c.nombre,sub:c.sub,logo:c.logo,tel:c.tel,dir:c.dir,color:c.color,sala_warn:c.salaWarn,sala_late:c.salaLate};}
-function cfgRowToDB(r){return {nombre:r.nombre,sub:r.sub,logo:r.logo,tel:r.tel,dir:r.dir,color:r.color,salaWarn:r.sala_warn,salaLate:r.sala_late};}
+function cfgToRow(c){return {id:'main',nombre:c.nombre,sub:c.sub,logo:c.logo,tel:c.tel,dir:c.dir,color:c.color,sala_warn:c.salaWarn,sala_late:c.salaLate,google_review:c.googleReview||'',encuesta_url:c.encuestaUrl||'',encuesta_todos:(c.encuestaTodos!==false)};}
+function cfgRowToDB(r){return {nombre:r.nombre,sub:r.sub,logo:r.logo,tel:r.tel,dir:r.dir,color:r.color,salaWarn:r.sala_warn,salaLate:r.sala_late,googleReview:r.google_review||'',encuestaUrl:r.encuesta_url||'',encuestaTodos:(r.encuesta_todos!==false)};}
 function citaToRow(c){return {id:c.id,pid:c.pid,did:c.did,fecha:c.fecha,hora:c.hora,motivo:c.motivo,estado:c.estado,llego:(c.llego==null?null:String(c.llego))};}
 function citaRowToDB(r){var c={id:r.id,pid:r.pid,did:r.did,fecha:r.fecha,hora:r.hora,motivo:r.motivo,estado:r.estado};if(r.llego!=null&&r.llego!=='')c.llego=Number(r.llego);return c;}
 const ident=function(x){return x;};
@@ -474,7 +474,10 @@ function loadAll(){
     var has=docs.length||pats.length||cits.length||cfg.length;
     if(cfg.length)DB.config=cfgRowToDB(cfg[0]);
     DB.doctors=docs; DB.patients=pats; DB.citas=cits.map(citaRowToDB); DB.espera=esp; DB.recetas=recs; DB.notas=nots; DB.pagos=pays;
-    return has;
+    return SB.from('cl_encuestas').select('*').then(function(e){
+      DB.encuestas=(e&&!e.error&&e.data)?e.data:[];
+      return has;
+    },function(){ DB.encuestas=[]; return has; });
   });
 }
 function pushAll(){
@@ -613,9 +616,15 @@ function seed(){
     {id:'g3',pid:'p5',fecha:t,monto:600,concepto:'Consulta',metodo:'',estado:'pendiente'},
     {id:'g4',pid:'p3',fecha:addDays(t,-1),monto:450,concepto:'Consulta pediátrica',metodo:'Transferencia',estado:'pagado'}
   ];
+  const encuestas=[
+    {id:'e1',pid:'p1',did:'d1',cita_id:'',fecha:addDays(t,-1),estrellas:5,comentario:'Excelente atención, muy puntuales.',canal:'google',creado:null},
+    {id:'e2',pid:'p2',did:'d1',cita_id:'',fecha:addDays(t,-1),estrellas:4,comentario:'',canal:'google',creado:null},
+    {id:'e3',pid:'p5',did:'d2',cita_id:'',fecha:addDays(t,-2),estrellas:2,comentario:'Esperé más de 40 minutos en la sala. Mejorar los tiempos.',canal:'privado',creado:null},
+    {id:'e4',pid:'p3',did:'d3',cita_id:'',fecha:addDays(t,-3),estrellas:3,comentario:'La consulta bien, pero el cobro tardó mucho.',canal:'privado',creado:null}
+  ];
   return {
-    config:{nombre:'Clínica Salud Integral',sub:'Atención médica',logo:null,tel:'5214449998877',dir:'Av. Principal 123, San Luis Potosí',color:'#11807E',salaWarn:20,salaLate:40},
-    doctors,patients,citas,espera,recetas,notas,pagos
+    config:{nombre:'Clínica Salud Integral',sub:'Atención médica',logo:null,tel:'5214449998877',dir:'Av. Principal 123, San Luis Potosí',color:'#11807E',salaWarn:20,salaLate:40,googleReview:'',encuestaUrl:'',encuestaTodos:true},
+    doctors,patients,citas,espera,recetas,notas,pagos,encuestas
   };
 }
 
@@ -708,6 +717,7 @@ function renderShell(){
     {v:'pacientes',ic:'users',t:'Pacientes',roles:['recepcion','doctor','admin']},
     {v:'recetas',ic:'file',t:'Recetas',roles:['doctor','admin']},
     {v:'pagos',ic:'card',t:'Pagos',roles:['recepcion','admin']},
+    {v:'encuestas',ic:'chat',t:'Encuestas',roles:['recepcion','admin']},
     {v:'config',ic:'settings',t:'Configuración',roles:['admin']}
   ];
   let nav='';
@@ -726,8 +736,8 @@ function renderShell(){
       '<button class="'+(state.role==='admin'?'on':'')+'" onclick="setRole(\'admin\')">Admin</button>'+
     '</div></div>';
 
-  const titles={dashboard:'Tablero de control',agenda:'Agenda de citas',confirmar:'Citas por confirmar',pacientes:'Pacientes',paciente:'Expediente',recetas:'Recetas médicas',pagos:'Pagos',config:'Configuración'};
-  const subs={dashboard:'Tu proceso de hoy y actividades pendientes',agenda:'Crea y reprograma citas, revisa huecos',confirmar:'Confirma asistencias y llena espacios liberados',pacientes:'Expedientes, notas y recetas',paciente:'Historial clínico del paciente',recetas:'Crea recetas con teclado o lápiz',pagos:'Registro de cobros del día',config:'Ajusta clínica, doctores y horarios'};
+  const titles={dashboard:'Tablero de control',agenda:'Agenda de citas',confirmar:'Citas por confirmar',pacientes:'Pacientes',paciente:'Expediente',recetas:'Recetas médicas',pagos:'Pagos',encuestas:'Encuestas de satisfacción',config:'Configuración'};
+  const subs={dashboard:'Tu proceso de hoy y actividades pendientes',agenda:'Crea y reprograma citas, revisa huecos',confirmar:'Confirma asistencias y llena espacios liberados',pacientes:'Expedientes, notas y recetas',paciente:'Historial clínico del paciente',recetas:'Crea recetas con teclado o lápiz',pagos:'Registro de cobros del día',encuestas:'Opiniones de pacientes y áreas de mejora',config:'Ajusta clínica, doctores y horarios'};
   el('topbar').innerHTML=
     '<button class="icon-btn menu-btn" onclick="toggleMenu(true)">'+icon('menu')+'</button>'+
     '<div><h1>'+titles[state.view]+'</h1><div class="sub">'+subs[state.view]+'</div></div>'+
@@ -738,7 +748,7 @@ function renderShell(){
   setSyncPill();
 }
 
-function setRole(r){state.role=r;if(r==='doctor'&&['confirmar','pagos','config'].includes(state.view))state.view='dashboard';if(r==='recepcion'&&['recetas','config'].includes(state.view))state.view='dashboard';render();}
+function setRole(r){state.role=r;if(r==='doctor'&&['confirmar','pagos','encuestas','config'].includes(state.view))state.view='dashboard';if(r==='recepcion'&&['recetas','config'].includes(state.view))state.view='dashboard';render();}
 
 function render(){
   renderShell();
@@ -750,6 +760,7 @@ function render(){
   else if(state.view==='paciente')C.innerHTML=viewPaciente();
   else if(state.view==='recetas')C.innerHTML=viewRecetas();
   else if(state.view==='pagos')C.innerHTML=viewPagos();
+  else if(state.view==='encuestas')C.innerHTML=viewEncuestas();
   else if(state.view==='config')C.innerHTML=viewConfig();
   if(state.view==='agenda'&&state.agendaMode==='dia')requestAnimationFrame(()=>{});
 }
@@ -993,6 +1004,7 @@ function openDetalle(cid){
     if(c.estado==='por_confirmar')acciones+='<button class="btn btn-sm" onclick="setEstado(\''+c.id+'\',\'confirmada\')">'+icon('check')+'Marcar confirmada</button>';
     if(c.estado==='confirmada'||c.estado==='por_confirmar')acciones+='<button class="btn btn-sm" onclick="setEstado(\''+c.id+'\',\'en_sala\')">'+icon('user')+'Llegó (a sala)</button>';
     if(c.estado==='en_sala')acciones+='<button class="btn btn-sm" onclick="setEstado(\''+c.id+'\',\'atendida\')">'+icon('check')+'Marcar atendida</button>';
+    if(c.estado==='atendida')acciones+='<button class="btn btn-sm btn-primary" onclick="enviarEncuesta(\''+c.id+'\')">'+icon('chat')+'Enviar encuesta</button>';
     acciones+='<button class="btn btn-sm" onclick="openReprogramar(\''+c.id+'\')">'+icon('refresh')+'Reprogramar</button>';
     acciones+='<a class="btn btn-sm" href="tel:'+p.tel+'">'+icon('phone')+'Llamar</a>';
     acciones+='<button class="btn btn-sm btn-danger" onclick="cancelarCita(\''+c.id+'\')">'+icon('x')+'Cancelar cita</button>';
@@ -1398,6 +1410,68 @@ function saveNuevoPago(){const monto=parseFloat(el('pgMonto').value);if(!monto){
 /* ============================================================
    VISTA: CONFIGURACIÓN
    ============================================================ */
+/* ============================================================
+   VISTA: ENCUESTAS DE SATISFACCIÓN
+   ============================================================ */
+function starStr(n){var s='';for(var i=1;i<=5;i++){s+=(i<=n?'<span style="color:#E8A100">★</span>':'<span style="color:var(--line-strong)">★</span>');}return '<span style="font-size:15px;letter-spacing:1px">'+s+'</span>';}
+function enviarEncuesta(cid){
+  var c=DB.citas.find(function(x){return x.id===cid;}); if(!c) return;
+  var p=pat(c.pid), cf=DB.config;
+  if(!cf.encuestaUrl){ closeModal(); toast('Primero pon la liga de la encuesta en Configuración','alert'); go('config'); return; }
+  var base=String(cf.encuestaUrl).trim(), sep=(base.indexOf('?')>=0?'&':'?');
+  var url=base+sep+'c='+encodeURIComponent(cid)+'&p='+encodeURIComponent(c.pid)+'&d='+encodeURIComponent(c.did);
+  var nom=(p&&p.nombre)?p.nombre.split(' ')[0]:'';
+  var msg='Hola '+nom+', gracias por tu visita en '+cf.nombre+'. ¿Nos regalas 30 segundos para una breve encuesta? Tu opinión nos ayuda a mejorar:\n'+url;
+  closeModal();
+  if(p) window.open(waLink(p.tel,msg),'_blank');
+  toast('Encuesta lista para enviar por WhatsApp');
+}
+function viewEncuestas(){
+  var encs=(DB.encuestas||[]).slice().sort(function(a,b){return String(b.fecha||'').localeCompare(String(a.fecha||''));});
+  var total=encs.length;
+  var prom=total?(encs.reduce(function(s,e){return s+(e.estrellas||0);},0)/total):0;
+  var nGoogle=encs.filter(function(e){return (e.estrellas||0)>=4;}).length;
+  var mejora=encs.filter(function(e){return (e.estrellas||0)>0&&(e.estrellas||0)<4;});
+  var kpis='<div class="kpi-grid" style="grid-template-columns:repeat(4,1fr)">'+
+    '<div class="kpi"><div class="kpi-ic" style="background:#FCF3DC;color:#B5840A">'+icon('chat')+'</div><div class="kpi-val">'+(total?prom.toFixed(1):'—')+'</div><div class="kpi-label">Promedio ★</div></div>'+
+    '<div class="kpi"><div class="kpi-ic" style="background:var(--primary-soft);color:var(--primary)">'+icon('check')+'</div><div class="kpi-val">'+total+'</div><div class="kpi-label">Respuestas</div></div>'+
+    '<div class="kpi"><div class="kpi-ic" style="background:var(--st-conf-bg);color:var(--st-conf)">'+icon('share')+'</div><div class="kpi-val">'+nGoogle+'</div><div class="kpi-label">A Google (4–5★)</div></div>'+
+    '<div class="kpi"><div class="kpi-ic" style="background:var(--st-canc-bg);color:var(--st-canc)">'+icon('alert')+'</div><div class="kpi-val">'+mejora.length+'</div><div class="kpi-label">Por mejorar</div></div>'+
+  '</div>';
+  var mejoraRows=mejora.slice().sort(function(a,b){return String(b.fecha||'').localeCompare(String(a.fecha||''));}).map(function(e){
+    var p=pat(e.pid),d=doc(e.did);
+    return '<div class="list-row"><div class="avatar" style="background:var(--st-canc-bg);color:var(--st-canc)">'+(p?initials(p.nombre):'—')+'</div>'+
+      '<div class="lr-main"><div class="lr-title">'+(p?p.nombre:'Paciente')+' · '+starStr(e.estrellas)+'</div>'+
+      '<div class="lr-sub">'+fmtShort(e.fecha)+(d?' · '+d.nombre:'')+'</div>'+
+      (e.comentario?'<div style="margin-top:6px;font-size:13px;color:var(--ink);background:var(--surface-2);border-radius:8px;padding:8px 10px">"'+esc(e.comentario)+'"</div>':'')+
+      '</div></div>';
+  }).join('');
+  var panelMejora='<div class="panel"><div class="panel-head">'+icon('alert')+'<h3>Por atender · comentarios para mejorar</h3></div>'+
+    '<div class="panel-body">'+(mejoraRows||'<div class="empty"><p>Sin comentarios pendientes</p></div>')+'</div></div>';
+  var atend=DB.citas.filter(function(c){return c.estado==='atendida';}).sort(function(a,b){return (String(b.fecha||'').localeCompare(String(a.fecha||'')))||(String(b.hora||'').localeCompare(String(a.hora||'')));}).slice(0,12);
+  var atendRows=atend.map(function(c){var p=pat(c.pid),d=doc(c.did);
+    return '<div class="list-row"><div class="avatar">'+(p?initials(p.nombre):'—')+'</div>'+
+      '<div class="lr-main"><div class="lr-title">'+(p?p.nombre:'Paciente')+'</div><div class="lr-sub">'+fmtShort(c.fecha)+' · '+c.hora+(d?' · '+d.nombre:'')+'</div></div>'+
+      '<button class="btn btn-sm btn-primary" onclick="enviarEncuesta(\''+c.id+'\')">'+icon('chat')+'Enviar</button></div>';
+  }).join('');
+  var panelEnviar='<div class="panel"><div class="panel-head">'+icon('chat')+'<h3>Enviar encuesta (consultas atendidas)</h3></div>'+
+    '<div class="panel-body">'+(atendRows||'<div class="empty"><p>Aún no hay consultas atendidas</p></div>')+'</div></div>';
+  var allRows=encs.map(function(e){var p=pat(e.pid),d=doc(e.did);
+    return '<div class="list-row"><div class="lr-main"><div class="lr-title">'+(p?p.nombre:'Paciente')+' · '+starStr(e.estrellas)+'</div>'+
+      '<div class="lr-sub">'+fmtShort(e.fecha)+(d?' · '+d.nombre:'')+(e.canal==='google'?' · enviado a Google':'')+'</div>'+
+      (e.comentario?'<div style="margin-top:5px;font-size:13px;color:var(--muted)">"'+esc(e.comentario)+'"</div>':'')+'</div></div>';
+  }).join('');
+  var note='';
+  if(!DB.config.encuestaUrl||!DB.config.googleReview){
+    note='<div class="help-note">'+icon('alert')+'<div>Para activar las encuestas: en <b>Configuración</b> pega la <b>liga de tu reseña de Google</b> y la <b>dirección donde subiste encuesta.html</b>.</div></div>';
+  }
+  return note+kpis+'<div class="grid-2" style="margin-top:16px">'+panelMejora+panelEnviar+'</div>'+
+    '<div class="panel" style="margin-top:16px"><div class="panel-head">'+icon('list')+'<h3>Todas las respuestas</h3></div><div class="panel-body">'+(allRows||'<div class="empty"><p>Sin encuestas todavía</p></div>')+'</div></div>';
+}
+
+/* ============================================================
+   VISTA: CONFIGURACIÓN
+   ============================================================ */
 function viewConfig(){
   const c=DB.config;
   let docs='';
@@ -1418,6 +1492,16 @@ function viewConfig(){
     '</div></div>'+
     '<div class="panel"><div class="panel-head">'+icon('users')+'<h3>Doctores y horarios</h3><div class="top-spacer"></div><button class="btn btn-sm btn-ghost" onclick="openDoctor()">'+icon('plus')+'Agregar</button></div><div class="panel-body">'+docs+'</div></div>'+
   '</div>'+
+  '<div class="panel" style="margin-top:16px"><div class="panel-head">'+icon('chat')+'<h3>Encuestas y reseñas</h3></div><div class="panel-body">'+
+    '<div class="help-note">'+icon('alert')+'<div>Tras una consulta atendida, envía una encuesta por WhatsApp. Según la calificación, al paciente se le invita a reseñar en Google o su comentario llega solo a ustedes para mejorar.</div></div>'+
+    '<div class="field"><label>Liga de reseña de Google (o Place ID)</label><input class="fld" id="cfGoogle" value="'+esc(c.googleReview||'')+'" placeholder="https://search.google.com/local/writereview?placeid=..."></div>'+
+    '<div class="field"><label>Dirección de la encuesta (donde subes encuesta.html)</label><input class="fld" id="cfEncUrl" value="'+esc(c.encuestaUrl||'')+'" placeholder="https://tusitio.com/encuesta.html"></div>'+
+    '<div class="field"><label>¿A quién invitar a dejar reseña en Google?</label><select class="fld" id="cfEncTodos">'+
+      '<option value="todos" '+((c.encuestaTodos!==false)?'selected':'')+'>A todos los pacientes (recomendado por políticas de Google)</option>'+
+      '<option value="altos" '+((c.encuestaTodos===false)?'selected':'')+'>Solo a quienes califican 4 o 5 estrellas</option>'+
+    '</select></div>'+
+    '<button class="btn btn-primary" style="width:100%" onclick="saveConfig()">'+icon('check')+'Guardar encuestas</button>'+
+  '</div></div>'+
   '<div class="panel" style="margin-top:16px"><div class="panel-head">'+icon('download')+'<h3>Respaldo de datos</h3></div><div class="panel-body" style="display:flex;gap:10px;flex-wrap:wrap">'+
     '<button class="btn" onclick="exportData()">'+icon('download')+'Descargar respaldo (.json)</button>'+
     '<label class="btn" style="cursor:pointer">'+icon('upload')+'Restaurar respaldo<input type="file" accept="application/json" style="display:none" onchange="importData(this)"></label>'+
@@ -1425,7 +1509,7 @@ function viewConfig(){
   '</div></div>';
 }
 function cfLoadLogo(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=e=>{DB.config.logo=e.target.result;el('cfLogoPrev').innerHTML='<img src="'+e.target.result+'">';};rd.readAsDataURL(f);}
-function saveConfig(){const c=DB.config;c.nombre=el('cfNom').value.trim()||c.nombre;c.sub=el('cfSub').value.trim();c.tel=el('cfTel').value.trim();c.dir=el('cfDir').value.trim();saveDB();toast('Configuración guardada');render();}
+function saveConfig(){const c=DB.config;c.nombre=el('cfNom').value.trim()||c.nombre;c.sub=el('cfSub').value.trim();c.tel=el('cfTel').value.trim();c.dir=el('cfDir').value.trim();if(el('cfGoogle'))c.googleReview=el('cfGoogle').value.trim();if(el('cfEncUrl'))c.encuestaUrl=el('cfEncUrl').value.trim();if(el('cfEncTodos'))c.encuestaTodos=(el('cfEncTodos').value==='todos');saveDB();toast('Configuración guardada');render();}
 function openDoctor(id){
   const d=id?doc(id):{id:'',nombre:'',especialidad:'',cedula:'',color:'#11807E',dias:[1,2,3,4,5],inicio:'09:00',fin:'14:00',duracion:30};
   const colors=['#11807E','#2563B5','#7C56C2','#C2435C','#C2820A','#1E8E54'];
@@ -1463,3 +1547,4 @@ boot();
 </script>
 </body>
 </html>
+
