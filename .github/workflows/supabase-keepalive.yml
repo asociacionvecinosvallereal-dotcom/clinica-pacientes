@@ -1,0 +1,48 @@
+# .github/workflows/supabase-keepalive.yml
+#
+# Keep-alive para los proyectos Supabase (plan gratuito) SIN depender de tu compu.
+# Corre en los servidores de GitHub cada 3 dias e inserta una fila en la tabla
+# `public.keepalive` de cada proyecto via la API REST. Mantiene vivas las 3 apps
+# con backend: accesofrac, clinica-pacientes y encuetas_google (esta ultima
+# comparte base con clinica, asi que se cubre con el mismo ping).
+#
+# ── SETUP (una sola vez) ─────────────────────────────────────────────
+# 1. En el repo: Settings ▸ Secrets and variables ▸ Actions ▸ New repository secret
+#    Crea estos 2 secrets (las llaves salen del codigo de tus apps o del
+#    dashboard de Supabase ▸ Project Settings ▸ API):
+#      ACCESOFRAC_KEY = (anon key JWT de accesofrac / okgqrtay...)
+#      CLINICA_KEY    = (key sb_publishable_ de clinica / hhgciopb...)
+# 2. Guarda este archivo en:  .github/workflows/supabase-keepalive.yml
+# 3. Commit. Pruebalo a mano en la pestana "Actions" ▸ Run workflow.
+# ─────────────────────────────────────────────────────────────────────
+
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    - cron: "0 5 */3 * *"   # cada 3 dias, 05:00 UTC (margen amplio vs. limite de 7 dias)
+  workflow_dispatch: {}      # boton para ejecutarlo manualmente
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping accesofrac
+        run: |
+          curl -sS -X POST "https://okgqrtayaemlkmbnaiot.supabase.co/rest/v1/keepalive" \
+            -H "apikey: ${{ secrets.ACCESOFRAC_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.ACCESOFRAC_KEY }}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=minimal" \
+            -d '{"source":"github-action"}' \
+            --fail-with-body
+
+      - name: Ping clinica (cubre clinica-pacientes y encuetas_google)
+        run: |
+          curl -sS -X POST "https://hhgciopbwwrnwklkmpjq.supabase.co/rest/v1/keepalive" \
+            -H "apikey: ${{ secrets.CLINICA_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.CLINICA_KEY }}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=minimal" \
+            -d '{"source":"github-action"}' \
+            --fail-with-body
